@@ -6,7 +6,11 @@ EventHive is a small event booking database built with PostgreSQL. Organizers cr
 
 ## ERD
 
-[View the EventHive ERD](https://drawsql.app/teams/samia-5/diagrams/eventhive-erd)
+[View the EventHive ERD image](https://github.com/Samia5038/Assignment-3_Samia-Mahbub/blob/main/erd.png)
+
+![EventHive ERD](erd.png)
+
+[Open the editable DrawSQL diagram](https://drawsql.app/teams/samia-5/diagrams/eventhive-erd)
 
 The diagram shows the fields, types, keys, constraints and relationships.
 

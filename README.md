@@ -154,6 +154,18 @@ Create an empty PostgreSQL database. Run these files in order:
 
 For example, use `psql -d your_database -f schema.sql`, then run the other files with the same database name. `sample-data.sql` is for testing and is separate from the query file.
 
+## Key Features
+
+- Three tables with primary keys, foreign keys and CHECK constraints
+- Seat checks when booking tickets and seat restoration when cancelling
+- Booking totals keep the ticket price from the time of booking
+- Four queries use joins, existence checks, filtering and grouping
+- Sample data includes 5 users, 7 events and 15 bookings
+
 ## Viva Video
 
 Viva video link: `<add your video link here>`
+
+## Conclusion
+
+EventHive uses users, events and bookings to track ticket sales and event attendance. The queries show booking history, events with no bookings, available tech events and confirmed sales by event.

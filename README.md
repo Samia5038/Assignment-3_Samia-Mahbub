@@ -16,45 +16,45 @@ The diagram shows the fields, types, keys, constraints and relationships.
 
 ```mermaid
 erDiagram
-    USERS {
-        BIGINT id PK "generated identity"
-        TEXT name "required"
-        TEXT email UK "required"
-        TEXT password "required, hashed"
-        TEXT role "required, default attendee; attendee or organizer"
+    BOOKINGS {
+        BIGINT id PK "generated identity, required"
+        BIGINT event_id FK "events.id, required, delete restricted"
+        BIGINT attendee_id FK "users.id, required, delete restricted"
+        INTEGER tickets_booked "required, at least one"
+        NUMERIC total_price "NUMERIC(12,2), required, fixed at booking time, zero or more"
+        TEXT status "required, default confirmed; confirmed or cancelled"
         TIMESTAMPTZ created_at "required, default now"
-        TIMESTAMPTZ updated_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now, refreshed on update"
     }
 
     EVENTS {
-        BIGINT id PK "generated identity"
+        BIGINT id PK "generated identity, required"
         TEXT title "required, not unique"
         TEXT description "required"
         TEXT category "required"
         TIMESTAMPTZ date "required"
         TEXT location "required"
         INTEGER total_seats "required, greater than zero"
-        INTEGER available_seats "required, zero to total_seats"
+        INTEGER available_seats "required, zero to total_seats, new events start full"
         NUMERIC price "NUMERIC(10,2), required, zero or more"
-        BIGINT organizer_id FK "users.id, required"
+        BIGINT organizer_id FK "users.id, required, delete restricted"
         TIMESTAMPTZ created_at "required, default now"
-        TIMESTAMPTZ updated_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now, refreshed on update"
     }
 
-    BOOKINGS {
-        BIGINT id PK "generated identity"
-        BIGINT event_id FK "events.id, required"
-        BIGINT attendee_id FK "users.id, required"
-        INTEGER tickets_booked "required, at least one"
-        NUMERIC total_price "NUMERIC(12,2), required, fixed at booking time"
-        TEXT status "required, default confirmed; confirmed or cancelled"
+    USERS {
+        BIGINT id PK "generated identity, required"
+        TEXT name "required"
+        TEXT email UK "required, unique"
+        TEXT password "required, hashed"
+        TEXT role "required, default attendee; attendee or organizer"
         TIMESTAMPTZ created_at "required, default now"
-        TIMESTAMPTZ updated_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now, refreshed on update"
     }
 
-    USERS ||--o{ EVENTS : "organizes / has organizer"
-    USERS ||--o{ BOOKINGS : "makes / has attendee"
-    EVENTS ||--o{ BOOKINGS : "receives / is for"
+    USERS ||--o{ EVENTS : "1:N users organize events; N:1 events have organizer"
+    USERS ||--o{ BOOKINGS : "1:N users make bookings; N:1 bookings have attendee"
+    EVENTS ||--o{ BOOKINGS : "1:N events receive bookings; N:1 bookings are for event"
 ```
 
 ## Tables

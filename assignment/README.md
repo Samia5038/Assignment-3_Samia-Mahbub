@@ -1,139 +1,159 @@
-# B8A3 · EventHive — Database Design & SQL Queries
+# EventHive Database
 
-**Batch 8 · Assignment 3 · PostgreSQL**
+## Project Overview
 
-[Sample data and expected results](QUERY.md) · [Submission guide](SUBMISSION-GUIDE.md)
+EventHive is a PostgreSQL database for events and ticket bookings. It stores users, events and booking history. A booking saves the ticket price from the time it was made. Cancelling a booking returns its seats but keeps the booking row.
 
-## Overview and objectives
+## Design Considerations
 
-An EventHive organizer wants to know which events have never received a booking and how much each popular event has earned. One booking can cover several tickets, and a cancellation releases seats. Your reports need to account for both rules.
+- The database has three tables: users, events and bookings.
+- User roles and booking statuses use CHECK constraints.
+- Event titles are not unique because different events can have the same title.
+- A user can book the same event more than once.
+- A booking stores its total price when tickets are booked. Later event price changes do not change that total.
+- The booking function locks the event row before checking available seats.
+- A new event starts with all its seats available. Supplied sample rows keep their given seat counts.
+- Booking inserts do not adjust seats. This keeps the supplied sample seat counts unchanged.
+- Cancelling a confirmed booking restores its seats. A cancelled booking cannot be confirmed again.
+- Passwords are stored as hashes, not plain text.
+- All tables have created_at and updated_at timestamps.
 
-Create a fresh PostgreSQL database using the requirements below. No backend or deployment is required.
+## Database Tables
 
-By the end of this assignment, you should be able to model relationships in an entity relationship diagram (ERD), write four SQL reports, and explain how your design affects the results.
+### Users Table
 
-## Database design and business rules
+Stores attendees and event organizers.
 
-### Users
+| Field | Type | Rules |
+|---|---|---|
+| id | BIGINT | Primary key, generated identity |
+| name | TEXT | Required |
+| email | TEXT | Required, unique |
+| password | TEXT | Required, hashed |
+| role | TEXT | Required, defaults to attendee; attendee or organizer |
+| created_at | TIMESTAMPTZ | Required, defaults to now |
+| updated_at | TIMESTAMPTZ | Required, defaults to now and refreshed on update |
 
-Each account has an `id`, `name`, unique `email`, hashed `password`, and `role`. The role is either `attendee` (the default) or `organizer`. Both roles can book tickets. An organizer can only book tickets for events run by someone else.
+### Events Table
 
-### Events
+Stores each event and its seat availability.
 
-Each event has an `id`, `title`, `description`, `category`, `date` (date and time), `location`, `total_seats`, `available_seats`, `price` per ticket, and `organizer_id`. Each event belongs to one organizer. Different events can share a title.
+| Field | Type | Rules |
+|---|---|---|
+| id | BIGINT | Primary key, generated identity |
+| title | TEXT | Required, not unique |
+| description | TEXT | Required |
+| category | TEXT | Required |
+| date | TIMESTAMPTZ | Required |
+| location | TEXT | Required |
+| total_seats | INTEGER | Required, greater than zero |
+| available_seats | INTEGER | Required, from zero to total_seats; starts equal to total_seats |
+| price | NUMERIC(10,2) | Required, zero or more |
+| organizer_id | BIGINT | Required, foreign key to users; delete restricted |
+| created_at | TIMESTAMPTZ | Required, defaults to now |
+| updated_at | TIMESTAMPTZ | Required, defaults to now and refreshed on update |
 
-- Capacity must be positive. An event starts with all seats available.
-- Available seats must stay between zero and capacity, inclusive.
-- The price can be zero but cannot be negative. Store monetary amounts with two decimal places.
+### Bookings Table
 
-### Bookings
+Stores ticket bookings and their status.
 
-Each booking has an `id`, `event_id`, `attendee_id`, `tickets_booked`, `total_price`, and `status`.
+| Field | Type | Rules |
+|---|---|---|
+| id | BIGINT | Primary key, generated identity |
+| event_id | BIGINT | Required, foreign key to events; delete restricted |
+| attendee_id | BIGINT | Required, foreign key to users; delete restricted |
+| tickets_booked | INTEGER | Required, at least one |
+| total_price | NUMERIC(12,2) | Required, saved at booking time |
+| status | TEXT | Required, defaults to confirmed; confirmed or cancelled |
+| created_at | TIMESTAMPTZ | Required, defaults to now |
+| updated_at | TIMESTAMPTZ | Required, defaults to now and refreshed on update |
 
-- A booking reserves at least one ticket for one user at one event. A user can book the same event more than once.
-- A booking starts as `confirmed` and can change to `cancelled`. These are the only two statuses.
-- A confirmed booking reduces availability by the number of tickets booked. Reject a booking if there are too few seats.
-- Cancelling a booking restores its seats and keeps the record in the booking history. Exclude cancelled bookings from ticket sales and revenue.
-- The booking total equals the number of tickets multiplied by the ticket price **at the time of booking**. Later price changes leave earlier totals unchanged.
+## Table Relationships
 
-All three tables have a primary key named `id` and automatically populated `created_at` and `updated_at` timestamps. All listed fields are required. Refresh `updated_at` whenever a row changes.
-
----
-
-## Part 1 · ERD design — 24 marks (40%)
-
-
-Draw the three tables in [Lucidchart](https://www.lucidchart.com/), [diagrams.net](https://app.diagrams.net/), or another ERD tool. Show the field names, suitable PostgreSQL data types, primary keys (PK), foreign keys (FK), and the rules for unique values, required fields, defaults, and valid ranges.
-
-### Relationships your diagram must show
-
-Read **1:N** as “one can have many” and **N:1** as “many can belong to one.” Label each connector at both ends.
-
-| Relationship | Forward | Reverse | How to read it |
+| Relationship | Forward | Reverse | Meaning |
 |---|:---:|:---:|---|
-| User organizes events | 1:N | N:1 | An organizer can run zero or more events. Each event has one organizer. |
-| User makes bookings | 1:N | N:1 | A user can make zero or more bookings. Each booking belongs to one user. |
+| User organizes events | 1:N | N:1 | A user can organize zero or more events. Each event has one organizer. |
+| User makes bookings | 1:N | N:1 | A user can make zero or more bookings. Each booking has one attendee. |
 | Event receives bookings | 1:N | N:1 | An event can have zero or more bookings. Each booking is for one event. |
+| Users and events through bookings | M:N | M:N | A user can book many events, and an event can have many users. Bookings connect them. |
 
-**Attendance is M:N.** A user can attend many events, and an event can have many attendees. Show this through `bookings` using the last two relationships above. The organizer relationship is separate.
+## ERD
 
-## Part 2 · SQL queries — 18 marks (30%)
+ERD link: [EventHive ERD](https://drawsql.app/teams/samia-5/diagrams/eventhive-erd)
 
-Write four PostgreSQL queries in `queries.sql` using the concepts specified for each task. Use the [sample data and expected results](QUERY.md) to check the column names, row order, and values. Your queries must also work when the data changes.
+The diagram below shows the tables, fields, keys and relationship counts. Bookings connect users and events for attendance.
 
-> **Column names must match the expected output exactly, word for word.** If they do not, that query receives zero marks. Each query below lists its required column names, in order. They also appear in the [expected results](QUERY.md#expected-results).
+```mermaid
+erDiagram
+    USERS {
+        BIGINT id PK "identity"
+        TEXT name "required"
+        TEXT email UK "required"
+        TEXT password "hashed, required"
+        TEXT role "required, default attendee; attendee or organizer"
+        TIMESTAMPTZ created_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now"
+    }
 
-### Query 1 · Booking history — 5 marks
+    EVENTS {
+        BIGINT id PK "identity"
+        TEXT title "required, not unique"
+        TEXT description "required"
+        TEXT category "required"
+        TIMESTAMPTZ date "required"
+        TEXT location "required"
+        INTEGER total_seats "required, greater than zero"
+        INTEGER available_seats "required, default total_seats; zero to total_seats"
+        NUMERIC price "NUMERIC(10,2), required, zero or more"
+        BIGINT organizer_id FK "users.id, required"
+        TIMESTAMPTZ created_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now"
+    }
 
-Return the booking ID, attendee’s name, event ID, event title, ticket quantity, original booking total, and status for every booking. Include cancelled bookings and order by booking ID from lowest to highest.
+    BOOKINGS {
+        BIGINT id PK "identity"
+        BIGINT event_id FK "events.id, required"
+        BIGINT attendee_id FK "users.id, required"
+        INTEGER tickets_booked "required, at least one"
+        NUMERIC total_price "NUMERIC(12,2), required, zero or more, booking-time total"
+        TEXT status "required, default confirmed; confirmed or cancelled"
+        TIMESTAMPTZ created_at "required, default now"
+        TIMESTAMPTZ updated_at "required, default now"
+    }
 
-**Required columns:** `booking_id`, `attendee_name`, `event_id`, `event_title`, `tickets_booked`, `total_price`, `status`
+    USERS ||--o{ EVENTS : "organizes / has organizer"
+    USERS ||--o{ BOOKINGS : "makes / has attendee"
+    EVENTS ||--o{ BOOKINGS : "receives / is for"
+```
 
-Use `INNER JOIN` across all three tables.
+## queries.sql Explanation
 
-### Query 2 · Events with no booking history — 4 marks
+### Query 1: INNER JOIN
 
-Find events that have never received a booking. An event with only cancelled bookings still has booking history. Return the event ID, title, and category in ascending event ID order.
+This query shows every booking with the attendee name and event title. It includes cancelled bookings and sorts by booking ID.
 
-**Required columns:** `event_id`, `title`, `category`
+### Query 2: NOT EXISTS
 
-Use `NOT EXISTS`.
+This query finds events with no booking rows. A cancelled booking still counts as booking history.
 
-### Query 3 · Available tech events — 3 marks
+### Query 3: WHERE
 
-Find events in the `tech` category that have at least one available seat and start **on or after 1 February 2027 at 09:00 in Dhaka** (`2027-02-01 09:00:00+06`). Use this fixed cutoff even if you run the query on another day. Return the event ID, title, available seats, and price. Sort by start time, then event ID, both ascending.
+This query finds tech events with available seats that start at or after the fixed Dhaka time. It sorts by event date and ID.
 
-**Required columns:** `event_id`, `title`, `available_seats`, `price`
+### Query 4: GROUP BY and HAVING
 
-Use `WHERE`, `AND`, and `ORDER BY`.
+This query counts confirmed bookings and tickets and adds their saved totals for each event. HAVING keeps events with more than two confirmed bookings. Grouping by event ID keeps events with the same title separate.
 
-### Query 4 · Ticket sales and revenue — 6 marks
+## How to Run
 
-Report only events with **more than two confirmed bookings**. For each qualifying event, show its ID, title, number of confirmed bookings, total tickets sold, and revenue from confirmed bookings. Keep events with the same title separate. Show the highest revenue first. If two events have the same revenue, show the smaller event ID first.
+Create an empty PostgreSQL database. Run these files in order:
 
-**Required columns:** `event_id`, `title`, `confirmed_bookings`, `tickets_sold`, `revenue`
+1. `schema.sql`
+2. `sample-data.sql` to load the test rows
+3. `queries.sql` to run the four reports
 
-Use `WHERE`, `GROUP BY`, `HAVING`, `COUNT`, and `SUM`.
+For example, use `psql -d your_database -f schema.sql`, then run the other files with the same database name. `sample-data.sql` is for testing and is separate from the query file.
 
-## Part 3 · Viva video — 18 marks (30%)
+## Viva Video
 
-### How to record your answers
-
-- **Turn on your camera and keep your face visible throughout each answer. Do not share your screen.**
-- Choose a quiet, well-lit place. Make a short test recording to check that your voice is clear.
-- Answer **all four questions** in Bangla or English **(English would be preferable)** using your own words. Say the question number before you begin each answer.
-- You may record one video per question or answer all four in one video. Time each answer separately.
-- Examples are optional. If an example helps you explain a concept, choose any example you like.
-
-### Time limit and marking rule
-
-> **Each answer must last 2–4 minutes. An answer shorter than 2:00 or longer than 4:00 receives zero marks for that question only.**
-
-### Viva questions
-
-1. **Primary keys (4 marks).** What is a primary key? What properties must it have, and why do they matter when identifying a row?
-2. **Foreign keys (4 marks).** What is a foreign key? How does it help maintain valid relationships between tables?
-3. **Filtering (5 marks).** How do `WHERE` and `HAVING` differ? Explain what each clause filters and when it applies in a grouped query.
-4. **Joins (5 marks).** How do `INNER JOIN` and `LEFT JOIN` differ? Explain what each returns when a row in the left table has no match in the right table.
-
----
-
-## Evaluation criteria
-
-| Section | What earns marks | Weight | Marks |
-|---|---|---:|---:|
-| ERD | Tables, fields and types, keys, relationships and cardinality, constraints and business rules | 40% | 24 |
-| SQL queries | Booking history, never-booked events, filtering, sales report | 30% | 18 |
-| Viva video | Clear, accurate answers | 30% | 18 |
-| **Total** | | **100%** | **60** |
-
-See the [submission guide](SUBMISSION-GUIDE.md) for the required files and links.
-
-## Submission deadlines
-
-| Maximum marks | Submission date (inclusive) |
-|---:|---|
-| 60 | Sunday, December 20, 2026 (11:59 PM) |
-| 50 | Monday, December 21, 2026 (11:59 PM) |
-| 30 | Sunday, January 10, 2027 (11:59 PM) |
-
+Viva video link: `<add your video link here>`

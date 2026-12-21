@@ -84,14 +84,49 @@ A user can attend many events, and an event can have many attendees. This M:N re
 - Cancelling a confirmed booking restores the seats and keeps the booking row.
 - Cancelled bookings are not included in confirmed sales or revenue.
 
-## Queries
+## queries.sql Explanation
 
-All four queries are in [`queries.sql`](queries.sql).
+All four queries are in [`queries.sql`](queries.sql), in order. Each query has a comment label.
 
-1. **Booking history:** Joins the three tables with `INNER JOIN` and sorts by booking ID. Cancelled bookings are included.
-2. **Events never booked:** Uses `NOT EXISTS`. An event with only cancelled bookings still has booking history.
-3. **Available tech events:** Finds tech events with free seats from 1 February 2027, 09:00 (+06), sorted by date and ID.
-4. **Sales and revenue:** Uses confirmed bookings, groups by event, and keeps events with more than two bookings. `COUNT` and `SUM` show the totals.
+### Query 1: INNER JOIN
+
+Requirement:
+Show every booking with the attendee and event details, including cancelled bookings. Sort by booking ID.
+
+Expected columns: `booking_id`, `attendee_name`, `event_id`, `event_title`, `tickets_booked`, `total_price`, `status`.
+
+Explanation:
+The bookings table joins to users through `attendee_id` and to events through `event_id`. Both joins use `INNER JOIN`. No status filter is used, so cancelled bookings are included. The results are sorted by booking ID.
+
+### Query 2: NOT EXISTS
+
+Requirement:
+Find events that have never had a booking.
+
+Expected columns: `event_id`, `title`, `category`.
+
+Explanation:
+For each event, `NOT EXISTS` checks whether a booking row points to it. An event with only cancelled bookings still has booking history, so it is not shown.
+
+### Query 3: WHERE
+
+Requirement:
+Find tech events with available seats that start at or after 1 February 2027, 09:00 (+06).
+
+Expected columns: `event_id`, `title`, `available_seats`, `price`.
+
+Explanation:
+The query checks the category, available seats and fixed timestamp with `WHERE` and `AND`. It sorts by event date and then event ID.
+
+### Query 4: GROUP BY and HAVING
+
+Requirement:
+Show confirmed booking counts, tickets sold and revenue for events with more than two confirmed bookings.
+
+Expected columns: `event_id`, `title`, `confirmed_bookings`, `tickets_sold`, `revenue`.
+
+Explanation:
+`WHERE` removes cancelled bookings before grouping. `GROUP BY event ID` keeps events with the same title separate. `COUNT` counts confirmed bookings, and `SUM` adds tickets and booking totals. `HAVING` keeps events with more than two confirmed bookings. Results are ordered by revenue from highest to lowest, then event ID.
 
 ## How to Run
 
